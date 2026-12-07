@@ -130,12 +130,13 @@ def test_folder_action_prompt_returns_valid_choice(monkeypatch):
     # Assert it correctly captures and returns the '2' keystroke
     assert choice == '2'
 
-def test_get_move_as_is_destination_returns_others(monkeypatch):
+def test_get_move_as_is_destination_returns_others(monkeypatch, tmp_path):
+    """Return Other when selected from the folder-destination menu."""
     # Simulate the user typing 'b' (for 'Other') and pressing Enter
     monkeypatch.setattr('builtins.input', lambda _: 'c')
 
     #Run the prompt function
-    destination = get_move_as_is_destination()
+    destination = get_move_as_is_destination(str(tmp_path), "2026", "10_October")
 
     #Assert it correctly returns "Other"
     assert destination == "Other"
@@ -155,20 +156,47 @@ def test_other_directory_creation_does_not_duplicate(tmp_path):
     assert other_dir.is_dir()
 
 
-def test_get_move_as_is_destination_returns_a(monkeypatch):
+def test_get_move_as_is_destination_returns_a(monkeypatch, tmp_path):
+    """Return the selected existing folder from the destination menu."""
     folder_name = "get_folder_name"
     # Simulate the user typing 'a' (for existing folder) and pressing Enter
     monkeypatch.setattr('builtins.input', lambda _: 'a')
 
     # Mock get_folder_name so the test doesn't freeze waiting for the second input
     import src.sorter
-    monkeypatch.setattr(src.sorter, folder_name, lambda: 'Existing Folder Name')
+    monkeypatch.setattr(
+        src.sorter, folder_name, lambda pool_path, year, month: 'Existing Folder Name'
+    )
 
     # Run the prompt function
-    destination = get_move_as_is_destination()
+    destination = get_move_as_is_destination(str(tmp_path), "2026", "10_October")
 
     # Assert it correctly returns the mocked existing folder name
     assert destination == "Existing Folder Name"
+
+
+def test_canceling_existing_folder_returns_to_destination_menu(
+    monkeypatch, tmp_path
+):
+    """Back from folder selection returns to the destination choices."""
+    import src.sorter as sorter
+
+    folder_selection_calls = []
+
+    def go_back(pool_path, year, month):
+        folder_selection_calls.append((pool_path, year, month))
+        return None
+
+    monkeypatch.setattr(sorter, "get_folder_name", go_back)
+    user_inputs = iter(["a", "c"])
+    monkeypatch.setattr("builtins.input", lambda _: next(user_inputs))
+
+    destination = sorter.get_move_as_is_destination(
+        str(tmp_path), "2026", "10_October"
+    )
+
+    assert folder_selection_calls == [(str(tmp_path), "2026", "10_October")]
+    assert destination == "Other"
 
 
 def test_get_folder_name_displays_existing_directories(monkeypatch, tmp_path, capsys):
@@ -198,6 +226,34 @@ def test_get_folder_name_displays_existing_directories(monkeypatch, tmp_path, ca
 
     # Assert it correctly returned the selected folder
     assert selected in ["Social Security", "Work related", "Court information"]
+
+
+def test_get_folder_name_creates_user_selected_name(monkeypatch, tmp_path):
+    """Selecting New folder asks for and returns the entered folder name."""
+    pool = tmp_path / "MainPool"
+    year_month = pool / "2026" / "10_October"
+    (year_month / "Existing Folder").mkdir(parents=True)
+
+    user_inputs = iter(["3", "New Folder", "1"])
+    monkeypatch.setattr("builtins.input", lambda _: next(user_inputs))
+
+    selected = get_folder_name(str(pool), "2026", "10_October")
+
+    assert selected == "New Folder"
+
+
+def test_get_folder_name_returns_none_when_user_goes_back(monkeypatch, tmp_path):
+    """Choosing Back returns no folder so the caller can show its prior menu."""
+    pool = tmp_path / "MainPool"
+    year_month = pool / "2026" / "10_October"
+    (year_month / "Existing Folder").mkdir(parents=True)
+
+    user_inputs = iter(["2", "1"])
+    monkeypatch.setattr("builtins.input", lambda _: next(user_inputs))
+
+    selected = get_folder_name(str(pool), "2026", "10_October")
+
+    assert selected is None
 
 
 def test_get_custom_folder_name_returns_input(monkeypatch):

@@ -1,5 +1,6 @@
 import os
 import shutil
+from src.nas_filters import prune_excluded_dirs
 from src.sorter import (
     get_creation_date, get_category, determine_document_path,
     ensure_directory_exists, get_safe_filename, prompt_user_action, preview_file
@@ -7,6 +8,7 @@ from src.sorter import (
 
 
 def main():
+    """Scan the selected MainPool without entering protected directories."""
     print("=== Smart Folder Agent: NAS Internal Organizer ===")
 
     pool_path = input("Drag and drop your NAS MainPool folder here, then press Enter: ").strip().strip("'").strip('"')
@@ -14,9 +16,7 @@ def main():
     print("\n--- Scanning MainPool ---")
 
     for root, dirs, files in os.walk(pool_path):
-        # Skip Docker system folders to prevent breaking containers
-        if "appdata" in root.lower() or "compose" in root.lower():
-            continue
+        prune_excluded_dirs(dirs)
 
         for file in files:
             if file.startswith("._") or file.startswith("."):

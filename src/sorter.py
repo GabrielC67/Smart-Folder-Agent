@@ -1,4 +1,5 @@
 import os
+from typing import Optional
 from datetime import datetime
 import subprocess
 
@@ -131,17 +132,18 @@ def get_custom_folder_name():
         print("Folder name cannot be empty.")
 
 
-def get_move_as_is_destination():
-    """
-    Asks the user where to move a folder as-is.
-    """
+def get_move_as_is_destination(pool_path, year, month):
+    """Ask for a folder destination, returning here when selection is canceled."""
     while True:
         print("\nWhere would you like to move this folder?")
         print("[A] Existing Folder | [B]New custom folder name | [C] 'Move to Folder Named: Other'")
         choice = input("Select an option (A, B, or C): ").strip().lower()
 
         if choice == 'a':
-            return get_folder_name()
+            folder_name = get_folder_name(pool_path, year, month)
+            if folder_name is None:
+                continue
+            return folder_name
         if choice == 'b':
             return get_custom_folder_name()
         elif choice == 'c':
@@ -149,37 +151,44 @@ def get_move_as_is_destination():
         print("Invalid input. Please enter A, B, or C.")
 
 
-def get_folder_name(pool_path, year, month):
-    """
-    Scans the Year/Month directory and lets the user pick from a list of existing folders.
-    """
+def get_folder_name(pool_path, year, month) -> Optional[str]:
+    """Return a selected/new folder name, or None when the user chooses Back."""
     target_dir = os.path.join(pool_path, year, month)
 
-    # Ensure the directory exists so we don't crash trying to list it
-    if not os.path.exists(target_dir):
+    if not os.path.isdir(target_dir):
         print(f"\nNo existing folders found in {year}/{month} yet.")
-        print("Falling back to creating a new custom folder.")
-        return get_custom_folder_name()
+        existing_folders = []
+    else:
+        existing_folders = [
+            name for name in os.listdir(target_dir)
+            if os.path.isdir(os.path.join(target_dir, name))
+        ]
+        if not existing_folders:
+            print(f"\nNo existing folders found in {year}/{month} yet.")
 
-    # Get a list of all directories inside this Year/Month
-    existing_folders = [f for f in os.listdir(target_dir) if os.path.isdir(os.path.join(target_dir, f))]
+    print(
+        f"\nPick the folder that you want to move the file/folder to "
+        f"in {year}/{month}:"
+    )
+    if existing_folders:
+        print(f"Existing folders in {year}/{month}:")
+        for index, folder in enumerate(existing_folders, start=1):
+            print(f"[{index}] {folder}")
 
-    if not existing_folders:
-        print(f"\nNo existing folders found in {year}/{month} yet.")
-        print("Falling back to creating a new custom folder.")
-        return get_custom_folder_name()
-
-    # Display the options
-    print(f"\nExisting folders in {year}/{month}:")
-    for index, folder in enumerate(existing_folders, start=1):
-        print(f"[{index}] {folder}")
+    back_option = len(existing_folders) + 1
+    new_folder_option = len(existing_folders) + 2
+    print(f"[{back_option}] Cancel and move back to the previous question.")
+    print(f"[{new_folder_option}] New folder")
 
     while True:
-        choice = input(f"Select a folder by number (1-{len(existing_folders)}): ").strip()
-
+        choice = input(f"Select an option (1-{new_folder_option}): ").strip()
         if choice.isdigit():
-            index = int(choice)
-            if 1 <= index <= len(existing_folders):
-                return existing_folders[index - 1]
+            selected = int(choice)
+            if 1 <= selected <= len(existing_folders):
+                return existing_folders[selected - 1]
+            if selected == back_option:
+                return None
+            if selected == new_folder_option:
+                return get_custom_folder_name()
 
-        print(f"Invalid input. Please enter a number between 1 and {len(existing_folders)}.")
+        print(f"Invalid input. Please enter a number between 1 and {new_folder_option}.")
